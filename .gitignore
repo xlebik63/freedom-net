@@ -7,3 +7,6 @@ vendor/
 .idea/
 .vscode/
 .env
+
+# Go build output
+Engine/Go/fn
