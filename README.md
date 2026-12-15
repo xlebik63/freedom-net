@@ -2,26 +2,33 @@
 
 Open-source adaptive network accessibility toolkit for macOS.
 
-## About
+## What it does today
 
-Freedom Net is a free and open-source project focused on
-network diagnostics and improving connectivity under
-network restrictions.
+`Engine/Go` contains a network diagnostic that checks, for a given host:
+
+1. DNS resolution — which addresses the resolver actually returns.
+2. TCP connect — to every returned address, separately.
+3. TLS handshake — over the same connection, with correct SNI and full
+   certificate verification.
+
+Each stage has its own timeout, so one dead address cannot stall the run.
+
+## Build and run
+
+    cd Engine/Go
+    go build -o /tmp/fn ./cmd/freedom-net
+    /tmp/fn -host example.com -port 443
 
 ## Platform
 
-- macOS
-- Apple Silicon (ARM64)
+- macOS, Apple Silicon (ARM64)
+- Go 1.27.5
 
 ## Architecture
 
-- SwiftUI — native macOS interface
+- SwiftUI — native macOS interface (planned)
 - Go — network engine and diagnostic modules
-- Network Extension — system network integration
-
-## Project status
-
-Early development. Architecture and technology evaluation.
+- Network Extension — system network integration (planned)
 
 ## Principles
 
@@ -33,4 +40,4 @@ Early development. Architecture and technology evaluation.
 
 ## License
 
-License to be determined.
+GNU General Public License v3.0. See LICENSE.
