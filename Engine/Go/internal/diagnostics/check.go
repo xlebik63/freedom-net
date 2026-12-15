@@ -3,10 +3,12 @@ package diagnostics
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -24,13 +26,18 @@ const (
 const (
 	StatusOK      = "OK"
 	StatusSkipped = "SKIPPED"
+
+	// StatusNoRoute means the operating system reported that no usable
+	// route to the address exists. This is a local connectivity fact and
+	// must not be read as evidence of filtering.
+	StatusNoRoute = "NO-ROUTE"
 )
 
 // AddressResult holds the outcome of probing a single IP address.
 type AddressResult struct {
 	IP      string
 	Network string // "tcp4" or "tcp6"
-	TCP     string // "OK" or "ERROR: <reason>"
+	TCP     string // "OK", "NO-ROUTE" or "ERROR: <reason>"
 	TCPTime time.Duration
 	TLS     string // "OK", "SKIPPED" or "ERROR: <reason>"
 	TLSTime time.Duration
@@ -60,6 +67,34 @@ func (r Result) Reachable() int {
 		}
 	}
 	return n
+}
+
+// FilterSuspect reports how many addresses failed TCP for a reason other
+// than a missing route. Those are the cases worth investigating further;
+// a bare NO-ROUTE only says the machine has no path to that family.
+func (r Result) FilterSuspect() int {
+	n := 0
+	for _, a := range r.Results {
+		if a.TCP != StatusOK && a.TCP != StatusNoRoute {
+			n++
+		}
+	}
+	return n
+}
+
+// CountByNetwork returns how many addresses of the given network ("tcp4"
+// or "tcp6") completed every stage, and how many of that family exist.
+func (r Result) CountByNetwork(network string) (reachable, total int) {
+	for _, a := range r.Results {
+		if a.Network != network {
+			continue
+		}
+		total++
+		if a.OK() {
+			reachable++
+		}
+	}
+	return reachable, total
 }
 
 // newTLSConfig builds the client TLS configuration for host. It is a
@@ -134,7 +169,7 @@ func checkAddress(ctx context.Context, host, port, ip string) AddressResult {
 	conn, err := dialer.DialContext(dialCtx, "tcp", address)
 	ar.TCPTime = time.Since(start)
 	if err != nil {
-		ar.TCP = fmt.Sprintf("ERROR: %v", err)
+		ar.TCP = classifyDialError(err)
 		return ar
 	}
 	ar.TCP = StatusOK
@@ -163,6 +198,25 @@ func checkAddress(ctx context.Context, host, port, ip string) AddressResult {
 	ar.TLS = StatusOK
 
 	return ar
+}
+
+// classifyDialError turns a dial failure into a status string. A missing
+// route is reported as NO-ROUTE rather than a generic error, because the
+// two mean very different things: the first says this machine has no path
+// to that address family, the second is worth investigating.
+func classifyDialError(err error) string {
+	switch {
+	case err == nil:
+		return StatusOK
+	case errors.Is(err, syscall.ENETUNREACH):
+		return StatusNoRoute
+	case errors.Is(err, syscall.EHOSTUNREACH):
+		return StatusNoRoute
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "ERROR: connection refused"
+	default:
+		return fmt.Sprintf("ERROR: %v", err)
+	}
 }
 
 // networkFor returns the dial network label for an IP literal.

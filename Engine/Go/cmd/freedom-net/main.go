@@ -28,7 +28,7 @@ func main() {
 
 	res := diagnostics.Check(ctx, *host, *port)
 
-	fmt.Printf("DNS:    %s (%s)\n", res.DNS, res.DNSTime.Round(time.Microsecond))
+	fmt.Printf("DNS:    %s %s\n", res.DNS, fmtDuration(res.DNSTime))
 	if res.DNS != diagnostics.StatusOK {
 		fmt.Println()
 		fmt.Println("Diagnostics stopped: DNS resolution failed, no addresses to probe.")
@@ -40,11 +40,11 @@ func main() {
 
 	for i, ar := range res.Results {
 		fmt.Printf("  [%d] %s (%s)\n", i+1, ar.IP, ar.Network)
-		fmt.Printf("      TCP:  %-6s %s\n", ar.TCP, fmtDuration(ar.TCPTime))
+		fmt.Printf("      TCP:  %-9s %s\n", ar.TCP, fmtDuration(ar.TCPTime))
 		if ar.TLS == diagnostics.StatusSkipped {
-			fmt.Printf("      TLS:  %-6s (not attempted)\n", ar.TLS)
+			fmt.Printf("      TLS:  %-9s (not attempted)\n", ar.TLS)
 		} else {
-			fmt.Printf("      TLS:  %-6s %s\n", ar.TLS, fmtDuration(ar.TLSTime))
+			fmt.Printf("      TLS:  %-9s %s\n", ar.TLS, fmtDuration(ar.TLSTime))
 		}
 	}
 
@@ -52,13 +52,17 @@ func main() {
 	reachable := res.Reachable()
 	fmt.Printf("Reachable: %d of %d addresses completed TCP + TLS.\n", reachable, len(res.Results))
 
-	switch {
-	case reachable == len(res.Results):
-		fmt.Println("All resolved addresses are reachable. This does NOT prove DPI filtering is absent.")
-	case reachable > 0:
-		fmt.Println("Partial reachability: some addresses failed. Inspect per-IP results above.")
-	default:
-		fmt.Println("No address completed TCP + TLS. Check network, firewall or filtering.")
+	for _, network := range []string{"tcp4", "tcp6"} {
+		ok, total := res.CountByNetwork(network)
+		if total == 0 {
+			continue
+		}
+		fmt.Printf("  %s: %d of %d\n", network, ok, total)
+	}
+
+	if suspect := res.FilterSuspect(); suspect > 0 {
+		fmt.Printf("\n%d address(es) failed TCP for a reason other than a missing route.\n", suspect)
+		fmt.Println("Inspect per-IP results above: those are the cases worth investigating.")
 	}
 
 	fmt.Println()

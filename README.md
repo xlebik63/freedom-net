@@ -19,6 +19,29 @@ Each stage has its own timeout, so one dead address cannot stall the run.
     go build -o /tmp/fn ./cmd/freedom-net
     /tmp/fn -host example.com -port 443
 
+## Reading the output
+
+    [1] 8.47.69.1 (tcp4)
+        TCP:  OK        (32ms)
+        TLS:  OK        (92ms)
+
+Statuses:
+
+- `OK` — the stage completed.
+- `SKIPPED` — TLS was not attempted, because TCP already failed.
+- `NO-ROUTE` — the operating system reported no usable route to this
+  address. This is a local connectivity fact, for example a network
+  without IPv6. It is **not** evidence of filtering.
+- `ERROR: …` — the stage failed for a reason worth investigating.
+
+`FilterSuspect()` counts only the last kind, so a plain `NO-ROUTE` never
+raises a false alarm.
+
+## Tests
+
+    cd Engine/Go
+    go test ./...
+
 ## Platform
 
 - macOS, Apple Silicon (ARM64)
